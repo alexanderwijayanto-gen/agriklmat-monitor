@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Klimalit Monitor - Dashboard Agriklimat Indonesia</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0f1117; --card: #1a1d27; --card2: #21253a; --accent: #3dd68c;
+  --accent2: #6366f1; --red: #ef4444; --orange: #f97316; --yellow: #eab308;
+  --green: #22c55e; --text: #e2e8f0; --muted: #64748b; --border: #2d3348;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+a { color: var(--accent); text-decoration: none; }
+body.is-loading main, body.is-loading header { pointer-events: none; user-select: none; }
+
+header {
+  background: linear-gradient(135deg, #0f1117 0%, #1a2035 100%);
+  border-bottom: 1px solid var(--border); padding: 0 2rem;
+  position: sticky; top: 0; z-index: 100; backdrop-filter: blur(12px);
+}
+.header-inner { max-width: 1400px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.brand-container { display: flex; flex-direction: column; justify-content: center; }
+.logo { font-size: 1.3rem; font-weight: 700; color: var(--accent); letter-spacing: -0.5px; line-height: 1.1; }
+.logo span { color: var(--text); }
+.logo-sub { font-size: 0.65rem; color: var(--muted); font-weight: 600; letter-spacing: 1.5px; margin-left: 1.9rem; text-transform: uppercase; margin-top: 2px; }
+.header-date { color: var(--muted); font-size: 0.875rem; display: flex; align-items: center; gap: 0.5rem; }
+.badge { background: var(--accent); color: #000; padding: 2px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+
+main { max-width: 1400px; margin: 0 auto; padding: 1.5rem 2rem; }
+
+/* Loader */
+#loader-overlay {
+  position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  z-index: 9999; transition: opacity 0.5s ease;
+}
+.spinner { width: 50px; height: 50px; border: 4px solid var(--card2); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 1rem; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.bmkg-bar {
+  background: linear-gradient(90deg, #1e3a5f, #1a2744);
+  border: 1px solid #2563eb40; border-radius: 12px;
+  padding: 1rem 1.5rem; margin-bottom: 1.5rem;
+  display: grid; grid-template-columns: auto 1fr auto; gap: 1rem; align-items: center;
+}
+.bmkg-icon { font-size: 2rem; }
+.bmkg-text { font-size: 0.85rem; line-height: 1.6; }
+.bmkg-text strong { color: var(--accent); }
+.bmkg-link { background: #2563eb; color: #fff; padding: 6px 14px; border-radius: 8px; font-size: 0.8rem; white-space: nowrap; }
+
+.overview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; transition: transform 0.2s, box-shadow 0.2s; }
+.stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px #00000050; }
+.stat-label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.5rem; }
+.stat-value { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+.stat-value.red { color: var(--red); } .stat-value.orange { color: var(--orange); }
+.stat-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.25rem; }
+
+.location-tabs { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.loc-tab {
+  padding: 6px 14px; border-radius: 8px; font-size: 0.8rem; cursor: pointer;
+  border: 1px solid var(--border); background: var(--card); color: var(--muted); transition: all 0.2s;
+}
+.loc-tab:hover { border-color: var(--accent2); color: var(--text); }
+.loc-tab.active { background: var(--accent2); color: #fff; border-color: var(--accent2); font-weight: 600; }
+
+.charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+@media(max-width: 900px) { .charts-grid { grid-template-columns: 1fr; } }
+.chart-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+.chart-title { font-size: 0.9rem; font-weight: 600; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem; }
+.chart-title .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+.params-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
+.param-card { background: var(--card2); border-radius: 10px; padding: 1rem; text-align: center; }
+.param-icon { font-size: 1.5rem; margin-bottom: 0.25rem; }
+.param-val { font-size: 1.4rem; font-weight: 700; }
+.param-label { font-size: 0.7rem; color: var(--muted); margin-top: 0.25rem; }
+
+.section-title { font-size: 1rem; font-weight: 600; margin-bottom: 1rem; color: var(--text); border-left: 3px solid var(--accent); padding-left: 0.75rem; }
+
+.risk-table-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 1.5rem; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; min-width: 600px; }
+th { background: var(--card2); padding: 0.75rem 1rem; text-align: left; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border); }
+td { padding: 0.75rem 1rem; font-size: 0.875rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: #ffffff05; }
+.level-red { color: var(--red); font-weight: 700; }
+.level-orange { color: var(--orange); font-weight: 600; }
+
+.matrix-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.75rem; margin-bottom: 1.5rem; }
+.matrix-cell {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; padding: 0.875rem; text-align: center; cursor: pointer; transition: all 0.2s;
+}
+.matrix-cell:hover { border-color: var(--accent); transform: translateY(-1px); }
+.matrix-name { font-weight: 600; font-size: 0.8rem; margin-bottom: 0.25rem; }
+.matrix-comm { font-size: 0.7rem; color: var(--muted); margin-bottom: 0.5rem; }
+.matrix-badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.7rem; font-weight: 700; }
+.badge-crit { background: #ef444420; color: var(--red); border: 1px solid #ef444440; }
+.badge-warn { background: #f9731620; color: var(--orange); border: 1px solid #f9731640; }
+.badge-mod { background: #eab30820; color: var(--yellow); border: 1px solid #eab30840; }
+.badge-err { background: #64748b20; color: var(--muted); border: 1px solid #64748b40; }
+
+.insight-box {
+  background: linear-gradient(145deg, var(--card) 0%, #1e293b 100%);
+  border-left: 4px solid var(--accent2);
+  border-radius: 12px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;
+  box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+}
+.insight-header {
+  display: flex; align-items: center; gap: 0.5rem; font-size: 1rem;
+  font-weight: 700; color: var(--accent2); margin-bottom: 0.75rem;
+}
+.insight-content { font-size: 0.85rem; line-height: 1.6; color: var(--text); }
+.insight-content ul { margin-top: 0.5rem; padding-left: 1.5rem; color: var(--muted); }
+.insight-content li { margin-bottom: 0.3rem; }
+.insight-content strong { color: var(--text); }
+
+.recs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+@media(max-width: 800px) { .recs-grid { grid-template-columns: 1fr; } }
+.rec-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+.rec-card h3 { font-size: 0.85rem; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem; }
+.rec-card ul { list-style: none; font-size: 0.8rem; color: var(--muted); }
+.rec-card li { padding: 0.3rem 0; display: flex; gap: 0.5rem; }
+.rec-card li::before { content: "✓"; color: var(--accent); font-weight: bold; }
+
+.legend { display: flex; gap: 1.5rem; flex-wrap: wrap; font-size: 0.75rem; color: var(--muted); margin-bottom: 1.5rem; }
+.legend-item { display: flex; align-items: center; gap: 0.4rem; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+</style>
+</head>
+<body class="is-loading">
+
+<div id="loader-overlay">
+  <div class="spinner"></div>
+  <h3 style="color: var(--accent);">Mengambil Data Cuaca Hybrid...</h3>
+  <p id="loader-text" style="color: var(--muted); font-size: 0.85rem; margin-top: 0.5rem; text-align: center;">Mengambil data historis dari NASA POWER dan prediksi dari Open-Meteo...</p>
+</div>
+
+<header aria-hidden="true">
+  <div class="header-inner">
+    <div class="brand-container">
+      <div class="logo">🌿 Klimalit <span>Monitor</span></div>
+      <div class="logo-sub">Genesis Research</div>
+    </div>
+    <div class="header-date">
+      <span class="badge">LIVE</span>
+      <span id="current-date">Loading...</span> &nbsp;|&nbsp; Historis 30 hari + Forecast 16 hari
+    </div>
+  </div>
+</header>
+
+<main aria-hidden="true">
+
+<div class="bmkg-bar">
+  <div class="bmkg-icon">🌏</div>
+  <div class="bmkg-text" id="bmkg-text">
+    <strong>BMKG - Loading...</strong><br>
+    ENSO: - &nbsp;|&nbsp; IOD: - &nbsp;|&nbsp; SST Laut Jawa: -<br>
+    <strong>Prediksi:</strong> -
+  </div>
+  <a class="bmkg-link" href="https://www.bmkg.go.id/iklim/buletin-iklim/" target="_blank">📄 Buletin BMKG</a>
+</div>
+
+<div class="overview-grid">
+  <div class="stat-card"><div class="stat-label">📍 Lokasi Termonitor</div><div class="stat-value" id="stat-loc">-</div><div class="stat-sub">11 komoditas pertanian</div></div>
+  <div class="stat-card"><div class="stat-label">🔴 Lokasi KRITIS</div><div class="stat-value red" id="stat-crit">-</div><div class="stat-sub">Risiko tinggi OPT</div></div>
+  <div class="stat-card"><div class="stat-label">🟠 WASPADA</div><div class="stat-value orange" id="stat-warn">-</div><div class="stat-sub">Perlu perhatian</div></div>
+  <div class="stat-card"><div class="stat-label">📅 Data Hybrid</div><div class="stat-value">30+16</div><div class="stat-sub">NASA POWER & Open-Meteo</div></div>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div> 🔴 Krisis / Sangat Tinggi</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f97316"></div> 🟠 Waspada / Moderat-Tinggi</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#eab308"></div> 🟡 Moderat</div>
+</div>
+
+<div class="location-tabs" id="location-tabs"></div>
+<div class="params-grid" id="params-grid"></div>
+
+<div class="charts-grid">
+  <div class="chart-card"><div class="chart-title"><div class="dot" style="background:#3b82f6"></div> 🌧️ Curah Hujan Harian (mm)</div><canvas id="chart-rain" height="220"></canvas></div>
+  <div class="chart-card"><div class="chart-title"><div class="dot" style="background:#ef4444"></div> 🌡️ Suhu Max/Min (°C)</div><canvas id="chart-temp" height="220"></canvas></div>
+  <div class="chart-card"><div class="chart-title"><div class="dot" style="background:#a855f7"></div> 💧 Kelembaban Relatif (%)</div><canvas id="chart-rh" height="220"></canvas></div>
+  <div class="chart-card"><div class="chart-title"><div class="dot" style="background:#22c55e"></div> 🌬️ Kecepatan Angin Max/Mean (km/j)</div><canvas id="chart-wind" height="220"></canvas></div>
+</div>
+
+<div class="section-title">⚠️ Analisis Risiko OPT - Organisme Pengganggu Tanaman</div>
+<div class="risk-table-wrap">
+  <table>
+    <thead><tr><th>OPT (Hama/Penyakit)</th><th>Komoditas</th><th>Level</th><th>Kondisi Pemicu</th></tr></thead>
+    <tbody id="risk-tbody"></tbody>
+  </table>
+</div>
+
+<div class="section-title">🗺️ Matriks Risiko - 11 Lokasi</div>
+<div class="matrix-grid" id="matrix-grid"></div>
+
+<div class="insight-box">
+  <div class="insight-header">
+    💡 Business Intelligence: Implikasi bagi Industri Agrokimia
+  </div>
+  <div class="insight-content">
+    Integrasi data <strong>NASA POWER (Akurasi Historis)</strong> dan <strong>Open-Meteo (Prakiraan 16-Hari)</strong> menciptakan Sistem Peringatan Dini (EWS) yang memberikan keunggulan komersial signifikan:
+    <ul>
+      <li><strong>Prediksi Permintaan (Demand Forecasting):</strong> Visibilitas 16 hari memungkinkan realokasi stok secara presisi. Pabrikan dapat menggeser suplai <em>Fungisida</em> ke zona yang diprediksi tinggi curah hujan, dan <em>Insektisida</em> ke zona kering bersuhu &gt;30°C.</li>
+      <li><strong>Targeting Penjualan & Promosi:</strong> Tim <em>Sales & Agronomist</em> di lapangan dapat dikerahkan langsung secara hiper-lokal ke wilayah berstatus <span style="color:var(--red);font-weight:bold;">🔴 KRITIS</span> atau <span style="color:var(--orange);font-weight:bold;">🟠 WASPADA</span> untuk mengadakan penyuluhan petani sekaligus penetrasi produk pengedali hama.</li>
+      <li><strong>Efisiensi Rantai Pasok:</strong> Meminimalisir risiko <em>stockout</em> (kekosongan barang) di tingkat distributor dan kios lokal tepat sebelum lonjakan wabah OPT (Organisme Pengganggu Tanaman) terjadi.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="recs-grid">
+  <div class="rec-card">
+    <h3>🔴 Prioritas 1 - KRITIS</h3>
+    <ul>
+      <li>Fungisida preventif (propikonazol, mankozeb)</li>
+      <li>Penguatan drainase lahan</li>
+      <li>Yellow sticky trap untuk wereng/kutu</li>
+      <li>Trichogramma untuk FAW</li>
+      <li>Koordinasi dengan Dinas Pertanian</li>
+    </ul>
+  </div>
+  <div class="rec-card">
+    <h3>🟠 Prioritas 2 - WASPADA</h3>
+    <ul>
+      <li>Bacillus subtilis (biological control)</li>
+      <li>Mulsa plastik untuk gulma</li>
+      <li>Monitoring 2x seminggu</li>
+      <li>Dokumentasi serangan (foto + GPS)</li>
+      <li>Ikuti info BMKG harian</li>
+    </ul>
+  </div>
+</div>
+
+</main>
+
+<script>
+// --- KONFIGURASI AWAL ---
+const LOCATIONS = [
+    {name: "Karawang",    lat: -6.3,  lon: 107.3,  komoditas: ["Padi"]},
+    {name: "Lembang",     lat: -6.8,  lon: 107.6,  komoditas: ["Cabai", "Tomat"]},
+    {name: "Garut",       lat: -7.2,  lon: 107.9,  komoditas: ["Cabai", "Tomat", "Bawang Merah"]},
+    {name: "Dieng",       lat: -7.2,  lon: 109.2,  komoditas: ["Kentang"]},
+    {name: "Probolinggo", lat: -7.75, lon: 113.15, komoditas: ["Kentang"]},
+    {name: "Grobogan",    lat: -7.03, lon: 110.92, komoditas: ["Jagung"]},
+    {name: "Ngawi",       lat: -7.4,  lon: 111.1,  komoditas: ["Padi"]},
+    {name: "Karo",        lat: 3.2,   lon: 98.5,   komoditas: ["Cabai", "Tomat"]},
+    {name: "Kerinci",     lat: -1.7,  lon: 101.2,  komoditas: ["Kentang"]},
+    {name: "Brebes",      lat: -6.95, lon: 108.85, komoditas: ["Bawang Merah"]},
+    {name: "Nganjuk",     lat: -7.6,  lon: 111.9,  komoditas: ["Bawang Merah"]},
+];
+
+// --- KONFIGURASI MANUAL (UPDATE BERKALA) ---
+const BMKG_CONTEXT = {
+    buletin: "April 2026 — Analisis Curah Hujan Maret 2026 + Prediksi Mei–Juli 2026",
+    enso: "Netral (Indeks Nino3.4: -0.01)",
+    iod: "Netral (Indeks: +0.023)",
+    sst: "Suhu muka laut di Laut Jawa-Lombok +0.5 hingga +1.2C di atas normal",
+    prediksi: "Proyeksi suhu rata-rata Jawa, Sulawesi, Kalimantan 0.5-1.5C di atas normal untuk Mei 2026",
+};
+// -------------------------------------------
+
+let ALL_DATA = [];
+let activeIdx = 0;
+let chartInstances = {};
+
+// --- FUNGSI UTILITAS ---
+// Sanitasi HTML untuk mencegah XSS dari input eksternal
+function escapeHTML(str) {
+    if (!str) return '';
+    return String(str).replace(/[&<>'"]/g, 
+        tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+    );
+}
+
+// Format Tanggal untuk Request NASA POWER (YYYYMMDD)
+function fmtNasaDate(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const d = String(dateObj.getDate()).padStart(2, '0');
+    return `${y}${m}${d}`;
+}
+
+// --- LOGIKA ANALISIS HYBRID ---
+
+// Fungsi baru: Kalkulasi langsung dari array (untuk memproses data NASA & Open-Meteo secara universal)
+function calcStatsFromArrays(dates, rain, tmax, tmin, tmean, rh, wind) {
+    if (!dates || dates.length === 0) return null;
+
+    // Filter nilai kosong (NASA me-return -999 jika sensor sedang mati)
+    const validRain = rain.filter(v => v !== null && v !== undefined);
+    const validTmax = tmax.filter(v => v !== null && v !== undefined);
+    const validTmin = tmin.filter(v => v !== null && v !== undefined);
+    const validTmean = tmean.filter(v => v !== null && v !== undefined);
+    const validRh = rh.filter(v => v !== null && v !== undefined);
+
+    const n = dates.length; // n tetap panjang hari asli untuk menjaga sinkronisasi Chart
+    const total_rain = validRain.reduce((a, b) => a + b, 0);
+    const avg_rh = validRh.length > 0 ? validRh.reduce((a, b) => a + b, 0) / validRh.length : 0;
+    const avg_tmax = validTmax.length > 0 ? validTmax.reduce((a, b) => a + b, 0) / validTmax.length : 0;
+    const avg_tmin = validTmin.length > 0 ? validTmin.reduce((a, b) => a + b, 0) / validTmin.length : 0;
+    const avg_tmean = validTmean.length > 0 ? validTmean.reduce((a, b) => a + b, 0) / validTmean.length : 0;
+
+    let phase = "TRANSISI";
+    if (total_rain > 150) { phase = "MUSIM HUJAN"; } 
+    else if (total_rain < 50 && avg_tmax > 31) { phase = "MUSIM KEMARAU"; }
+
+    return {
+        dates, rain, tmax, tmin, tmean, rh, wind, n,
+        total_rain: parseFloat(total_rain.toFixed(1)),
+        avg_rh: parseFloat(avg_rh.toFixed(1)),
+        avg_tmax: parseFloat(avg_tmax.toFixed(1)),
+        avg_tmin: parseFloat(avg_tmin.toFixed(1)),
+        avg_tmean: parseFloat(avg_tmean.toFixed(1)),
+        phase
+    };
+}
+
+function analyzeOpt(hist, fcst, commodities) {
+    const rain_h = hist ? hist.total_rain : 0;
+    const rain_f = fcst ? fcst.total_rain : 0;
+    const total_rain = rain_h + rain_f;
+
+    const n_h = hist ? hist.n : 0;
+    const n_f = fcst ? fcst.n : 0;
+    const total_n = n_h + n_f;
+
+    // Kalkulasi presisi: Weighted Average berdasarkan proporsi hari (n)
+    const avg_rh = total_n > 0 ? ((hist ? hist.avg_rh * n_h : 0) + (fcst ? fcst.avg_rh * n_f : 0)) / total_n : 0;
+    const avg_tmax = total_n > 0 ? ((hist ? hist.avg_tmax * n_h : 0) + (fcst ? fcst.avg_tmax * n_f : 0)) / total_n : 0;
+    const avg_tmean = total_n > 0 ? ((hist ? hist.avg_tmean * n_h : 0) + (fcst ? fcst.avg_tmean * n_f : 0)) / total_n : 0;
+
+    const risk_fungi = rain_h > 100 || avg_rh > 80;
+    const risk_insect = avg_tmax > 30 || total_rain < 50;
+    const risks = [];
+
+    commodities.forEach(c => {
+        if (c === "Padi") {
+            if (risk_fungi) {
+                risks.push(["Blas (Pyricularia oryzae)", "red", "Kelembaban >85% + Suhu 25-28C = sporulasi tinggi"]);
+                risks.push(["Hawar Daun Bakteri/Kresek (Xanthomonas)", "orange", "Genangan air hangat + hujan = spread cepat"]);
+            }
+            if (avg_rh > 80) risks.push(["Wereng Batang Coklat (Nilaparvata lugens)", "red", "Suhu hangat + kelembaban tinggi = reproduksi masif"]);
+            if (rain_h > 150) risks.push(["Gulma Air (Echinochloa, Cyperus)", "orange", "Genangan air = germinasi gulma agresif"]);
+        } else if (c === "Jagung") {
+            if (risk_insect) risks.push(["Ulat Grayak (FAW - Spodoptera frugiperda)", "red", "Suhu >30C = life cycle 20-30 hari"]);
+            if (avg_tmean < 25 && rain_h > 100) risks.push(["Bulai (Peronosclerospora)", "red", "Suhu hangat + kelembaban tinggi = esporulasi masif"]);
+            if (risk_fungi) risks.push(["Karat Daun (Puccinia polysora)", "orange", "RH >80% ideal untuk karat daun"]);
+        } else if (c === "Cabai") {
+            if (risk_fungi) {
+                risks.push(["Patek/Antraknosa (Colletotrichum)", "red", "Hujan deras + kelembaban tinggi = sporulasi"]);
+                risks.push(["Busuk Buah (Phytophthora)", "red", "Kelembaban >90% = perkecambahan spora"]);
+            }
+            if (risk_insect) risks.push(["Lalat Buah (Bactrocera)", "orange", "Aktif di cuaca lembap"]);
+            if (avg_tmax > 31 && rain_h < 50) risks.push(["Kutu Kebul (Bemisia tabaci)", "red", "Kekeringan + Virus Gemini transmission"]);
+        } else if (c === "Tomat") {
+            if (risk_fungi) risks.push(["Busuk Daun (Phytophthora infestans)", "red", "Suhu dingin + hujan = kondisi kritis"]);
+            if (avg_rh > 80) risks.push(["Layu Bakteri/Fusarium", "red", "Drainase buruk + kelembaban tinggi"]);
+            if (risk_insect) risks.push(["Kutu Kebul (Bemisia tabaci)", "red", "Virus Kuning transmission via whitefly"]);
+        } else if (c === "Kentang") {
+            if (risk_fungi && avg_tmean < 20) risks.push(["Busuk Daun/Lodoh (Phytophthora infestans)", "red", "PERINGATAN KRITIS - Suhu dingin + hujan + RH >85%"]);
+            if (rain_h > 150) risks.push(["Nematoda Sista Kuning", "orange", "Aliran air hujan = penyebaran masif"]);
+            if (avg_tmax > 31) risks.push(["Penggerek Umbi (Phthorimaea operculella)", "orange", "Suhu panas accelerate siklus"]);
+        } else if (c === "Bawang Merah") {
+            if (risk_fungi && rain_h > 100) {
+                risks.push(["Bercak Ungu/Trotol (Alternaria porri)", "red", "MELEDAK - Hujan malam + kelembaban tinggi"]);
+                risks.push(["Antraknosa", "red", "Penyebaran cepat saat hujan malam"]);
+            }
+            if (avg_tmax > 31 && rain_h < 50) risks.push(["Ulat Bawang (Spodoptera exigua)", "red", "Suhu panas = siklus tetas telur sangat cepat"]);
+            if (rain_h > 150) risks.push(["Gulma Teki-tekian (Cyperus)", "orange", "Sulit dikendalikan saat tanah terus basah"]);
+        }
+    });
+    return risks;
+}
+
+// --- FETCH DATA BROWSER ---
+async function fetchAllData() {
+    const today = new Date();
+    document.getElementById('current-date').textContent = today.toLocaleDateString('id-ID', {day:'2-digit', month:'long', year:'numeric'});
+    
+    document.getElementById('bmkg-text').innerHTML = `
+        <strong>BMKG - ${escapeHTML(BMKG_CONTEXT.buletin)}</strong><br>
+        ENSO: ${escapeHTML(BMKG_CONTEXT.enso)} &nbsp;|&nbsp; IOD: ${escapeHTML(BMKG_CONTEXT.iod)} &nbsp;|&nbsp; SST Laut Jawa: ${escapeHTML(BMKG_CONTEXT.sst)}<br>
+        <strong>Prediksi:</strong> ${escapeHTML(BMKG_CONTEXT.prediksi)}
+    `;
+
+    const pastDays = 30;
+    const forecastDays = 16;
+    
+    const promises = LOCATIONS.map(async (loc) => {
+        // --- TAHAP 1: Ambil Open-Meteo sebagai Baseline (Hist + Forecast) ---
+        // Jika NASA POWER down/delay, sistem akan tetap memiliki data cuaca historis dari Open-Meteo.
+        const omUrl = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat}&longitude=${loc.lon}&daily=temperature_2m_max,temperature_2m_min,temperature_2m_mean,precipitation_sum,relative_humidity_2m_mean,wind_speed_10m_max&timezone=Asia%2FJakarta&past_days=${pastDays}&forecast_days=${forecastDays}`;
+        const response = await fetch(omUrl);
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        
+        const data = await response.json();
+        const omDaily = data.daily;
+        
+        let stats_hist = calcStatsFromArrays(
+            omDaily.time.slice(0, pastDays),
+            omDaily.precipitation_sum.slice(0, pastDays),
+            omDaily.temperature_2m_max.slice(0, pastDays),
+            omDaily.temperature_2m_min.slice(0, pastDays),
+            omDaily.temperature_2m_mean.slice(0, pastDays),
+            omDaily.relative_humidity_2m_mean.slice(0, pastDays),
+            omDaily.wind_speed_10m_max.slice(0, pastDays)
+        );
+        stats_hist.source = "Open-Meteo (Fallback)"; // Label default
+
+        const stats_fcst = calcStatsFromArrays(
+            omDaily.time.slice(pastDays, pastDays + forecastDays),
+            omDaily.precipitation_sum.slice(pastDays, pastDays + forecastDays),
+            omDaily.temperature_2m_max.slice(pastDays, pastDays + forecastDays),
+            omDaily.temperature_2m_min.slice(pastDays, pastDays + forecastDays),
+            omDaily.temperature_2m_mean.slice(pastDays, pastDays + forecastDays),
+            omDaily.relative_humidity_2m_mean.slice(pastDays, pastDays + forecastDays),
+            omDaily.wind_speed_10m_max.slice(pastDays, pastDays + forecastDays)
+        );
+
+        // --- TAHAP 2: Ambil Data NASA POWER untuk Historis (Timpa Open-Meteo jika berhasil) ---
+        try {
+            const startD = new Date(today); startD.setDate(today.getDate() - 30);
+            const endD = new Date(today); endD.setDate(today.getDate() - 1); // Batas aman data rilis NASA
+            
+            const nasaUrl = `https://power.larc.nasa.gov/api/temporal/daily/point?parameters=T2M_MAX,T2M_MIN,T2M,PRECTOTCORR,RH2M,WS10M&community=AG&longitude=${loc.lon}&latitude=${loc.lat}&start=${fmtNasaDate(startD)}&end=${fmtNasaDate(endD)}&format=JSON`;
+            
+            const nResp = await fetch(nasaUrl);
+            if (nResp.ok) {
+                const nJson = await nResp.json();
+                const params = nJson.properties.parameter;
+                
+                // Urutkan key (tanggal) untuk sinkronisasi linear
+                const nasaKeys = Object.keys(params.T2M_MAX).sort();
+                
+                // Konversi -999 ke null agar tidak merusak kalkulasi chart dan statistik
+                const parseVal = val => val === -999 ? null : val;
+                
+                const hDates = nasaKeys.map(d => `${d.substring(0,4)}-${d.substring(4,6)}-${d.substring(6,8)}`);
+                const hRain = nasaKeys.map(k => parseVal(params.PRECTOTCORR[k]));
+                const hTmax = nasaKeys.map(k => parseVal(params.T2M_MAX[k]));
+                const hTmin = nasaKeys.map(k => parseVal(params.T2M_MIN[k]));
+                const hTmean = nasaKeys.map(k => parseVal(params.T2M[k]));
+                const hRh = nasaKeys.map(k => parseVal(params.RH2M[k]));
+                const hWind = nasaKeys.map(k => parseVal(params.WS10M[k]));
+                
+                // Timpa hasil kalkulasi historis menggunakan data NASA
+                stats_hist = calcStatsFromArrays(hDates, hRain, hTmax, hTmin, hTmean, hRh, hWind);
+                stats_hist.source = "NASA POWER";
+            }
+        } catch (e) {
+            console.warn(`[NASA POWER] Gagal / Timeout untuk ${loc.name}. Menggunakan fallback Open-Meteo.`, e);
+        }
+
+        const risks = analyzeOpt(stats_hist, stats_fcst, loc.komoditas);
+
+        return {
+            name: loc.name,
+            komoditas: loc.komoditas,
+            lat: loc.lat,
+            lon: loc.lon,
+            hist: stats_hist,
+            fcst: stats_fcst,
+            risks: risks
+        };
+    });
+
+    const results = await Promise.allSettled(promises);
+
+    ALL_DATA = results.map((result, index) => {
+        if (result.status === "fulfilled") {
+            return result.value;
+        } else {
+            const loc = LOCATIONS[index];
+            console.error(`Gagal mengambil semua data untuk ${loc.name}`, result.reason);
+            return { name: loc.name, komoditas: loc.komoditas, hist: null, fcst: null, risks: [], error: true };
+        }
+    });
+
+    document.body.classList.remove('is-loading');
+    document.querySelector('header').removeAttribute('aria-hidden');
+    document.querySelector('main').removeAttribute('aria-hidden');
+
+    document.getElementById('loader-overlay').style.opacity = '0';
+    setTimeout(() => document.getElementById('loader-overlay').style.display = 'none', 500);
+
+    initDashboard();
+}
+
+// --- RENDER DASHBOARD ---
+function initDashboard() {
+    let globalCrit = 0;
+    let globalWarn = 0;
+
+    document.getElementById('stat-loc').textContent = LOCATIONS.length;
+
+    const matrixGrid = document.getElementById('matrix-grid');
+    matrixGrid.innerHTML = ALL_DATA.map((d, i) => {
+        let badge, badge_txt, emoji;
+        
+        if (d.error) {
+            badge = "badge-err"; badge_txt = "ERROR API"; emoji = "❌";
+        } else {
+            const critCount = d.risks.filter(r => r[1] === 'red').length;
+            if(critCount >= 2) globalCrit++; else if (critCount === 1) globalWarn++;
+
+            badge = critCount >= 2 ? "badge-crit" : critCount >= 1 ? "badge-warn" : "badge-mod";
+            badge_txt = critCount >= 2 ? "KRITIS" : critCount >= 1 ? "WASPADA" : "MODERAT";
+            emoji = critCount >= 2 ? "🔴" : critCount >= 1 ? "🟠" : "🟡";
+        }
+        
+        return `
+        <div class="matrix-cell" onclick="selectLoc(${i})">
+          <div class="matrix-name">${d.name}</div>
+          <div class="matrix-comm">${d.komoditas.join(', ')}</div>
+          <div class="matrix-badge ${badge}">${emoji} ${badge_txt}</div>
+        </div>`;
+    }).join('');
+
+    document.getElementById('stat-crit').textContent = globalCrit;
+    document.getElementById('stat-warn').textContent = globalWarn;
+
+    const tabContainer = document.getElementById('location-tabs');
+    tabContainer.innerHTML = ALL_DATA.map((d, i) =>
+        `<div class="loc-tab" id="tab-${i}" onclick="selectLoc(${i})">${d.name}</div>`
+    ).join('');
+
+    selectLoc(0);
+}
+
+function selectLoc(idx) {
+    activeIdx = idx;
+    const d = ALL_DATA[idx];
+    
+    document.querySelectorAll('.loc-tab').forEach((t,i) => {
+        t.classList.toggle('active', i === idx);
+    });
+
+    renderParams(d);
+    renderCharts(d);
+    renderRiskTable(d);
+}
+
+function renderParams(d) {
+    if (d.error) {
+        document.getElementById('params-grid').innerHTML = `
+            <div class="param-card" style="grid-column: 1 / -1; background: #ef444420; color: var(--red);">
+                <div class="param-icon">❌</div>
+                <div class="param-val">Data Tidak Tersedia</div>
+                <div class="param-label" style="color: var(--red);">Terjadi kesalahan saat mengambil data cuaca dari server (API Error).</div>
+            </div>
+        `;
+        return;
+    }
+
+    const fcstRain = d.fcst ? d.fcst.total_rain : 0;
+    const dataSourceLabel = d.hist && d.hist.source === 'NASA POWER' ? '🚀 Historis: NASA POWER API' : '🌦️ Historis: Open-Meteo API (Fallback)';
+
+    document.getElementById('params-grid').innerHTML = `
+        <div class="param-card"><div class="param-icon">🌧️</div><div class="param-val">${d.hist ? d.hist.total_rain : 0} mm</div><div class="param-label">Curah Hujan 30hr</div></div>
+        <div class="param-card"><div class="param-icon">💧</div><div class="param-val">${d.hist ? d.hist.avg_rh : 0}%</div><div class="param-label">Rata-rata RH</div></div>
+        <div class="param-card"><div class="param-icon">🌡️</div><div class="param-val">${d.hist ? d.hist.avg_tmax : 0}°C</div><div class="param-label">Suhu Max Rata2</div></div>
+        <div class="param-card"><div class="param-icon">⛅</div><div class="param-val">${d.hist ? d.hist.phase : 'N/A'}</div><div class="param-label">Fase Klimat</div></div>
+        <div class="param-card"><div class="param-icon">📈</div><div class="param-val">${fcstRain} mm</div><div class="param-label">Forecast 16hr</div></div>
+        <div class="param-card"><div class="param-icon">⚠️</div><div class="param-val">${d.risks.length}</div><div class="param-label">OPT Teridentifikasi</div></div>
+        <div class="param-card" style="grid-column: 1 / -1; background: var(--card); padding: 0.75rem; text-align: left; font-size: 0.75rem; color: var(--muted); border: 1px solid var(--border);">
+            ${dataSourceLabel} | Prediksi: Open-Meteo API
+        </div>
+    `;
+}
+
+function fmtDate(d) {
+    if(!d) return "";
+    const dt = new Date(d + 'T12:00:00');
+    return dt.toLocaleDateString('id-ID', {day:'2-digit',month:'short'});
+}
+
+function destroyChart(id) {
+    if (chartInstances[id]) { chartInstances[id].destroy(); chartInstances[id] = null; }
+}
+
+function makeChart(id, labels, datasets) {
+    destroyChart(id);
+    const ctx = document.getElementById(id).getContext('2d');
+    chartInstances[id] = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: true, labels: { color: '#94a3b8', font: {size:11} } },
+                tooltip: { backgroundColor: '#1a1d27', titleColor: '#e2e8f0', bodyColor: '#94a3b8', borderColor: '#2d3348', borderWidth: 1 },
+            },
+            scales: {
+                x: { grid: { color: '#2d3348' }, ticks: { color: '#64748b', maxTicksLimit: 14, font: {size:10} } },
+                y: { grid: { color: '#2d3348' }, ticks: { color: '#64748b', font: {size:10} } },
+            },
+        }
+    });
+}
+
+function renderCharts(d) {
+    if (!d.hist || !d.fcst || d.error) {
+        ['chart-rain', 'chart-temp', 'chart-rh', 'chart-wind'].forEach(destroyChart);
+        return;
+    }
+
+    const hDates = d.hist.dates; const fDates = d.fcst.dates;
+    const hRain = d.hist.rain; const fRain = d.fcst.rain;
+    const hTmax = d.hist.tmax; const hTmin = d.hist.tmin;
+    const fTmax = d.fcst.tmax; const fTmin = d.fcst.tmin;
+    const hRh = d.hist.rh; const fRh = d.fcst.rh;
+    const hWind = d.hist.wind; const fWind = d.fcst.wind;
+    
+    const n = hDates.length; const nf = fDates.length;
+    const labels = hDates.map(fmtDate).concat(fDates.map(fmtDate));
+
+    // Rain
+    makeChart('chart-rain', labels, [
+        { label: 'Historis 30hr', data: [...hRain, ...new Array(nf).fill(null)], borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.15)', fill: true, tension: 0.4, pointRadius: 2 },
+        { label: 'Forecast 16hr', data: [...new Array(n).fill(null), ...fRain], borderColor: '#8b5cf6', backgroundColor: 'rgba(139,92,246,0.15)', fill: true, tension: 0.4, pointRadius: 2, borderDash: [5,5] },
+    ]);
+
+    // Temp
+    makeChart('chart-temp', labels, [
+        { label: 'T-Max Historis', data: [...hTmax, ...new Array(nf).fill(null)], borderColor: '#ef4444', tension: 0.4, pointRadius: 2 },
+        { label: 'T-Min Historis', data: [...hTmin, ...new Array(nf).fill(null)], borderColor: '#3b82f6', tension: 0.4, pointRadius: 2 },
+        { label: 'T-Max Forecast', data: [...new Array(n).fill(null), ...fTmax], borderColor: '#f97316', tension: 0.4, pointRadius: 2, borderDash: [5,5] },
+        { label: 'T-Min Forecast', data: [...new Array(n).fill(null), ...fTmin], borderColor: '#06b6d4', tension: 0.4, pointRadius: 2, borderDash: [5,5] },
+    ]);
+
+    // RH
+    const rhThresh = [...new Array(n + nf).fill(80)];
+    makeChart('chart-rh', labels, [
+        { label: 'RH Historis', data: [...hRh, ...new Array(nf).fill(null)], borderColor: '#a855f7', backgroundColor: 'rgba(168,85,247,0.15)', fill: true, tension: 0.4, pointRadius: 2 },
+        { label: 'RH Forecast', data: [...new Array(n).fill(null), ...fRh], borderColor: '#ec4899', backgroundColor: 'rgba(236,72,153,0.15)', fill: true, tension: 0.4, pointRadius: 2, borderDash: [5,5] },
+        { label: 'Batas Bahaya 80%', data: rhThresh, borderColor: '#ef4444', borderDash: [4,4], pointRadius: 0, fill: false },
+    ]);
+
+    // Wind
+    makeChart('chart-wind', labels, [
+        { label: 'Wind Historis', data: [...hWind, ...new Array(nf).fill(null)], borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,0.15)', fill: true, tension: 0.4, pointRadius: 2 },
+        { label: 'Wind Forecast', data: [...new Array(n).fill(null), ...fWind], borderColor: '#eab308', backgroundColor: 'rgba(234,179,8,0.15)', fill: true, tension: 0.4, pointRadius: 2, borderDash: [5,5] },
+    ]);
+}
+
+function renderRiskTable(d) {
+    const tbody = document.getElementById('risk-tbody');
+    if (d.error) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--red);padding:2rem">❌ Data tidak tersedia karena gagal terhubung ke server.</td></tr>';
+        return;
+    }
+    if (!d.risks.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:2rem">Tidak ada risiko signifikan pada kondisi ini</td></tr>';
+        return;
+    }
+    
+    tbody.innerHTML = d.risks.map(([opt, level, reason]) => {
+        const cls = level === 'red' ? 'level-red' : 'level-orange';
+        const lvlTxt = level === 'red' ? '🔴 SANGAT TINGGI' : '🟠 MODERAT-TINGGI';
+        return `<tr>
+            <td>${escapeHTML(opt)}</td>
+            <td>${escapeHTML(d.komoditas.join(', '))}</td>
+            <td class="${cls}">${lvlTxt}</td>
+            <td style="color:var(--muted);font-size:0.8rem">${escapeHTML(reason)}</td>
+        </tr>`;
+    }).join('');
+}
+
+window.onload = fetchAllData;
+</script>
+</body>
+</html>
